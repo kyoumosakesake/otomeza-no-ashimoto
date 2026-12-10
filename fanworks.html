@@ -529,6 +529,7 @@ button, a {
   font-size: .79rem;
 }
 .story-popup .story-characters { display: flex; align-items: baseline; }
+.popup-work-type, .latest-card-work-type { margin-left: 1em; }
 .latest-card-age-rating {
   margin-left: 1em;
   color: var(--background);
@@ -833,7 +834,7 @@ button, a {
 </div>
 
 <script src="narration-config.js?v=20261125"></script>
-<script src="novels.js?v=20261112-serenata"></script>
+<script src="novels.js?v=20261208-aun"></script>
 <script>
 /* reader.html と共通のブックマーク情報を表示する */
 const bookmarkStorageKey = "otomeza-bookmarked-works-v1";
@@ -935,7 +936,7 @@ const works = (typeof novels !== "undefined" ? novels : []).map((novel, index) =
   title: novel.title,
   narration: (window.narrations || {})[novel.id],
   id: novel.id,
-  ageRating: ({
+  ageRating: novel.ageRating || ({
     "i-am-too-happy": "R-18",
     "me-too": "R-18",
     "tokete-shimau-kurai": "R-18",
@@ -949,6 +950,7 @@ const works = (typeof novels !== "undefined" ? novels : []).map((novel, index) =
   detail: novel.detail || "",
   score: Number.isFinite(Number(novel.score)) ? Number(novel.score) : 5.0,
   ...(novel.parody ? { parody: true } : {}),
+  genre: novel.genre || "",
   href: `reader.html?work=${encodeURIComponent(novel.id)}`,
   _order: originalOrderIndex.has(novel.id) ? originalOrderIndex.get(novel.id) : originalWorkOrder.length + index
 })).sort((a, b) => a._order - b._order);
@@ -968,7 +970,11 @@ works.forEach(work => {
   const workId = new URL(work.href, window.location.href).searchParams.get("work");
   const text = novelTextById.get(workId);
   if (typeof text === "string") {
-    work.characters = Array.from(text.replace(/\s/g, "")).length;
+    const countText = work.genre === "オメガバース"
+      ? text.replace(/\[\[rb:\s*([^>\]\n]+?)\s*>\s*[^\]\n]+?\s*\]\]/g, "$1")
+            .replace(/\[b:([^\]\n]*)\]/g, "$1").replace(/\[newpage\]/g, "")
+      : text;
+    work.characters = Array.from(countText.replace(/\s/g, "")).length;
   } else {
     // 本文が見つからない場合、仮の999字を表示しません。
     work.characters = null;
@@ -1115,8 +1121,14 @@ function openPopup(work, point, button, tab = "timeline") {
     popupCharacters.appendChild(rating);
   }
 
+  if (work.genre && tab !== "writing") {
+    const type = document.createElement("span");
+    type.className = "work-type popup-work-type";
+    type.textContent = work.genre;
+    popupCharacters.appendChild(type);
+  }
   popupCharacters.style.display =
-    (characters || (work.ageRating && tab !== "writing")) ? "flex" : "none";
+    (characters || ((work.ageRating || work.genre) && tab !== "writing")) ? "flex" : "none";
 
   popupDetail.textContent =
     work.detail;
@@ -1377,7 +1389,13 @@ if (latestWork) {
     rating.textContent = latestWork.ageRating;
     characters.appendChild(rating);
   }
-  if (!displayCharacters(latestWork) && !latestWork.ageRating) {
+  if (latestWork.genre) {
+    const type = document.createElement("span");
+    type.className = "work-type latest-card-work-type";
+    type.textContent = latestWork.genre;
+    characters.appendChild(type);
+  }
+  if (!displayCharacters(latestWork) && !latestWork.ageRating && !latestWork.genre) {
     characters.style.display = "none";
   }
 
@@ -1541,7 +1559,7 @@ years.forEach(year => {
           document.createElement("span");
 
         type.className = "work-type";
-        type.textContent = "パロディ";
+        type.textContent = work.genre || "パロディ";
 
         meta.appendChild(type);
       }

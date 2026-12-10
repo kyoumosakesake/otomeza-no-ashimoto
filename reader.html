@@ -191,6 +191,7 @@
     overflow-wrap: break-word;
   }
   .reading-layout.horizontal .novel-blank-line { height: 1em; }
+  .reading-layout.horizontal .novel-page-gap { display: block; height: 12em; }
 
   /* 縦書き：右端にタイトル、その左に本文 */
   .reading-layout.vertical {
@@ -284,6 +285,7 @@
     transform-origin: center;
   }
   .reading-layout.vertical .novel-blank-line { display: block; width: 1em; height: auto; }
+  .reading-layout.vertical .novel-page-gap { display: block; width: 12em; height: auto; }
   /* 縦書きでは本文の最後の列に「作品一覧へ戻る」を置く。 */
   .vertical-end-link { display: none; }
   .reading-layout.vertical .vertical-end-link {
@@ -566,7 +568,7 @@
 </footer>
 <div class="share-status" id="share-status" role="status" aria-live="polite" hidden></div>
 
-<script src="novels.js?v=20261031-navigation"></script>
+<script src="novels.js?v=20261208-aun"></script>
 <script>
   const fontSizes = [15, 17, 19, 21, 23];
   const storageKey = "otomeza-reader-settings";
@@ -750,24 +752,38 @@
     const source = String(text ?? "").replace(/\r\n?/g, "\n").replace(/^\n+|\n+$/g, "");
     if (source.length === 0) return "<p>ここに本文が入ります。</p>";
     const chapterSet = new Set(chapterTitles);
+    // ルビを先にひとまとまりとして認識し、太字の中でも処理する。
     const rubyPattern = /\[\[rb:\s*([^>\]\n]+?)\s*>\s*([^\]\n]+?)\s*\]\]/g;
+    const boldPattern = /\[b:((?:\[\[rb:[^\n]*?\]\]|[^\]\n])*)\]/g;
+    function formatRuby(value) {
+      let html = "";
+      let lastIndex = 0;
+      for (const match of value.matchAll(rubyPattern)) {
+        html += formatPlainText(value.slice(lastIndex, match.index));
+        html += `<ruby>${escapeHTML(match[1].trim())}<rt>${escapeHTML(match[2].trim())}</rt></ruby>`;
+        lastIndex = match.index + match[0].length;
+      }
+      return html + formatPlainText(value.slice(lastIndex));
+    }
+    function formatInline(value) {
+      let html = "";
+      let lastIndex = 0;
+      for (const match of value.matchAll(boldPattern)) {
+        html += formatRuby(value.slice(lastIndex, match.index));
+        html += `<strong>${formatRuby(match[1])}</strong>`;
+        lastIndex = match.index + match[0].length;
+      }
+      return html + formatRuby(value.slice(lastIndex));
+    }
     return source.split("\n").map(line => {
-      // DOCXで太字だった独立段落のみを章タイトルとして扱う。
       const chapterMatch = /^\[\[chapter:(.*?)\]\]$/.exec(line);
       if (chapterMatch && chapterSet.has(chapterMatch[1])) {
         return `<p class="novel-chapter-title">${escapeHTML(chapterMatch[1])}</p>`;
       }
+      if (line.trim() === "[newpage]") return '<div class="novel-page-gap" aria-hidden="true"></div>';
       if (line === "") return '<div class="novel-blank-line"></div>';
       if (/^(?:……|──)/.test(line)) line = "　" + line;
-      let html = "";
-      let lastIndex = 0;
-      for (const match of line.matchAll(rubyPattern)) {
-        html += formatPlainText(line.slice(lastIndex, match.index));
-        html += `<ruby>${escapeHTML(match[1].trim())}<rt>${escapeHTML(match[2].trim())}</rt></ruby>`;
-        lastIndex = match.index + match[0].length;
-      }
-      html += formatPlainText(line.slice(lastIndex));
-      return `<p>${html}</p>`;
+      return `<p>${formatInline(line)}</p>`;
     }).join("\n");
   }
 
